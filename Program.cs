@@ -1,16 +1,26 @@
 ﻿using DeliverySimulator.Models;
+using DeliverySimulator.Simulation;
 
 namespace DeliverySimulator;
 
 public class Program
 {
+    private const int totalSimulation = 50;
+    private const int seed = 12345;
+
     public static void Main(string[] args)
     {
-        DeliveryScenario scenario1 = new DeliveryScenario(12, 2, 4);
-        DeliveryScenario scenario2 = new DeliveryScenario(12, 1, 3);
-        DeliveryScenario scenario3 = new DeliveryScenario(120, 1, 3);
+        DeliveryScenario[] scenarios = ScenarioGenerator.Generate(totalSimulation, seed);
 
+        Console.WriteLine("ESCENARIOS GENERADOS");
 
-        Console.WriteLine(scenario1 == scenario2);
+        for (int i = 0; i < scenarios.Length; i++)
+        {
+            Console.WriteLine(
+                $"Entrega {i + 1}: " +
+                $"{scenarios[i].TrafficSegment1}, " +
+                $"{scenarios[i].TrafficSegment2}, " +
+                $"{scenarios[i].TrafficSegment3}");
+        }
     }
 }
