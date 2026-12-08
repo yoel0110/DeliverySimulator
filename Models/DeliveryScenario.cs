@@ -32,4 +32,19 @@ public readonly record struct DeliveryScenario
                 "El valor del tráfico debe estar entre 0 y 99.");
         }
     }
+
+    
+}
+
+
+public struct SimulationResult
+{
+    public long Count;
+    public long TotalSec;
+
+    public int MinimumSec ;
+    public int MaximumSecs;
+
+    public long UpTo30Minute;
+    public long Over45Minute;
 }
