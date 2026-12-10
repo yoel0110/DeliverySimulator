@@ -1,12 +1,28 @@
 ﻿using DeliverySimulator.Models;
 using DeliverySimulator.Simulation;
+using System.Diagnostics;
 
 namespace DeliverySimulator;
 
+public struct Results
+{
+    public SimulationResult SimulationResult_Sec;
+    public SimulationResult SimulationResult_Paralel;
+    public double SpeedUp;
+    public double Eficciency;
+    public double Ts;
+    public double Tp;
+
+    public bool Coinciden;
+}
+
 public class Program
 {
-    private const int totalSimulation = 100_000;
+    private const int totalSimulation = 1_000_000_000;
     private const int seed = 123456;
+    private const int totalMediciones = 5;
+
+    private static int processors = 1;
 
     private const int Segment1BaseSeconds = 480;
     private const int Segment2BaseSeconds = 720;
@@ -14,44 +30,105 @@ public class Program
 
     public static void Main(string[] args)
     {
+        processors = Environment.ProcessorCount;
+
+        if(totalMediciones < 5)
+            throw new ArgumentException("Se requiere realizar al menos 5 mediciones");
+
+        Results[] simulationResults = new Results[totalMediciones];
+
+        Stopwatch stopwatch = new Stopwatch();
         var sc = ScenarioGenerator.Generate(totalSimulation, seed);
 
-        Console.WriteLine("--------------------------------");
-        Console.WriteLine("Paralelo");
-        Console.WriteLine("--------------------------------");
-        SimulationResult parallelResult =
-            ScenarioProcessingParalelo(sc);
-        DisplayResult(parallelResult);
-        Console.WriteLine("\n");
+        //Calentamiento
+        ScenarioProcessingSecuencial(sc);
+        ScenarioProcessingParalelo(sc);
+
+        for (int i = 0; i < totalMediciones; i++)
+        {
+
+            simulationResults[i] = new();
+
+            stopwatch.Restart();
+            simulationResults[i].SimulationResult_Sec = ScenarioProcessingSecuencial(sc);
+            stopwatch.Stop();
+            var ts = stopwatch.Elapsed.TotalMilliseconds;
+
+            stopwatch.Restart();
+            simulationResults[i].SimulationResult_Paralel = ScenarioProcessingParalelo(sc);
+            stopwatch.Stop();
+            var tp = stopwatch.Elapsed.TotalMilliseconds; ;
+
+            simulationResults[i].Ts = ts;
+            simulationResults[i].Tp = tp;
+
+            simulationResults[i].SpeedUp = ts / tp;
+            simulationResults[i].Eficciency = (simulationResults[i].SpeedUp / processors) * 100;
+
+            simulationResults[i].Coinciden = ValidateResult(
+                simulationResults[i].SimulationResult_Paralel,
+                simulationResults[i].SimulationResult_Sec);
+
+        }
+
+        double[] sequentialTimes = simulationResults
+                                                .Select(x => x.Ts)
+                                                .ToArray();
+
+        double[] parallelTimes = simulationResults
+                                            .Select(x => x.Tp)
+                                            .ToArray();
+
+        
+
+        double medianSequential = CalcularMedian(sequentialTimes);
+        double medianParallel = CalcularMedian(parallelTimes);
 
 
-        SimulationResult sequentialResult = ScenarioProcessingSecuencial(sc);
-        Console.WriteLine("--------------------------------");
-        Console.WriteLine("Secuencial");
-        Console.WriteLine("--------------------------------");
-        DisplayResult(sequentialResult);
-        Console.WriteLine("\n");
+        double speedUp = medianSequential / medianParallel;
+        double efficiency = (speedUp / processors) * 100;
 
-        Console.WriteLine("Validacion: ");
-        bool resultsMatch = ValidateResult(sequentialResult, parallelResult);
 
+        
+        Console.WriteLine($"Cantidad de simulaciones: {totalSimulation}");
+        Console.WriteLine($"Cantidad de mediciones: {totalMediciones}");
+        Console.WriteLine($"Procesadores: {processors}");
+        Console.WriteLine($"Mediana secuencial: {medianSequential:F2} ms");
+        Console.WriteLine($"Mediana paralela: {medianParallel:F2} ms");
+        Console.WriteLine($"Speedup: {speedUp:F2}x");
+        Console.WriteLine($"Eficiencia: {efficiency:F2}%");
+
+        Console.WriteLine("\nValidacion de resultados");
+        for (int i = 0; i < totalMediciones; i++)
+        {
+            Console.WriteLine(
+                $"Medición {i + 1}: {(simulationResults[i].Coinciden ? "Correcta" : "Incorrecta")}");
+        }
     }
+
+
+
+    static double CalcularMedian(double[] values)
+    {
+        Array.Sort(values);
+
+        int midle = values.Length / 2;
+
+        if (values.Length % 2 == 0)
+        {
+            return (values[midle - 1] + values[midle]) / 2.0;
+        }
+
+        return values[midle];
+    }
+
 
     public static bool ValidateResult( SimulationResult simulationResult1, SimulationResult simulationResult2)
     {
         bool isValido = simulationResult1.Count == simulationResult2.Count && simulationResult1.TotalSec == simulationResult2.TotalSec &&
             simulationResult1.MinimumSec == simulationResult2.MinimumSec && simulationResult1.MaximumSecs == simulationResult2.MaximumSecs &&
             simulationResult1.UpTo30Minute == simulationResult2.UpTo30Minute && simulationResult1.Over45Minute == simulationResult2.Over45Minute;
-
-        if (isValido)
-        {
-            Console.WriteLine("Exito: los resultados son iguales");
-        }
-        else
-        {
-            Console.WriteLine("Error: los resultados no son iguales.");
-        }
-
+        
         return isValido;
     }
     public static void DisplayResult(SimulationResult result)
@@ -81,7 +158,7 @@ public class Program
         object _locker = new object();
 
 
-        Parallel.For<SimulationResult>(0, scenarios.Length,
+        Parallel.For<SimulationResult>(0, scenarios.Length, new ParallelOptions() { MaxDegreeOfParallelism = processors},
             () => new SimulationResult(),
             (i, state, sm) =>
             {

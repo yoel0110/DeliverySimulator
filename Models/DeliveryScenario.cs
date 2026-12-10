@@ -47,4 +47,5 @@ public struct SimulationResult
 
     public long UpTo30Minute;
     public long Over45Minute;
+
 }
