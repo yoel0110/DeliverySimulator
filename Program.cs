@@ -1,6 +1,7 @@
 ﻿using DeliverySimulator.Models;
 using DeliverySimulator.Simulation;
 using System.Diagnostics;
+using System.Numerics;
 
 namespace DeliverySimulator;
 
@@ -18,7 +19,7 @@ public struct Results
 
 public class Program
 {
-    private const int totalSimulation = 1_000_000_000;
+    private const int totalSimulation = 10_000;//1_000_000_000;
     private const int seed = 123456;
     private const int totalMediciones = 5;
 
@@ -32,7 +33,7 @@ public class Program
     {
         processors = Environment.ProcessorCount;
 
-        if(totalMediciones < 5)
+        if (totalMediciones < 5)
             throw new ArgumentException("Se requiere realizar al menos 5 mediciones");
 
         Results[] simulationResults = new Results[totalMediciones];
@@ -79,7 +80,70 @@ public class Program
                                             .Select(x => x.Tp)
                                             .ToArray();
 
-        
+        //Res paralelo
+        long[] parallelCounts = simulationResults
+            .Select(x => x.SimulationResult_Paralel.Count)
+            .ToArray();
+
+        long[] parallelTotalSecs = simulationResults
+            .Select(x => x.SimulationResult_Paralel.TotalSec)
+            .ToArray();
+
+        int[] parallelMinimumSecs = simulationResults
+                                        .Select(x => x.SimulationResult_Paralel.MinimumSec)
+                                        .ToArray();
+
+        int[] parallelMaximumSecs = simulationResults
+                                        .Select(x => x.SimulationResult_Paralel.MaximumSecs)
+                                        .ToArray();
+
+        long[] parallelUpTo30Minutes = simulationResults
+                                        .Select(x => x.SimulationResult_Paralel.UpTo30Minute)
+                                        .ToArray();
+
+        long[] parallelOver45Minutes = simulationResults
+                                        .Select(x => x.SimulationResult_Paralel.Over45Minute)
+                                        .ToArray();
+
+
+        double parallelCountMedian = CalcularMedian(parallelCounts);
+        double parallelTotalSecMedian = CalcularMedian(parallelTotalSecs);
+        double parallelMinimumMedian = CalcularMedian(parallelMinimumSecs);
+        double parallelMaximumMedian = CalcularMedian(parallelMaximumSecs);
+        double parallelUpTo30Median = CalcularMedian(parallelUpTo30Minutes);
+        double parallelOver45Median = CalcularMedian(parallelOver45Minutes);
+
+        //Secuenc
+        long[] sequentialCounts = simulationResults
+                                        .Select(x => x.SimulationResult_Sec.Count)
+                                        .ToArray();
+
+        long[] sequentialTotalSecs = simulationResults
+                                        .Select(x => x.SimulationResult_Sec.TotalSec)
+                                        .ToArray();
+
+        int[] sequentialMinimumSecs = simulationResults
+                                        .Select(x => x.SimulationResult_Sec.MinimumSec)
+                                        .ToArray();
+
+        int[] sequentialMaximumSecs = simulationResults
+                                        .Select(x => x.SimulationResult_Sec.MaximumSecs)
+                                        .ToArray();
+
+        long[] sequentialUpTo30Minutes = simulationResults
+                                            .Select(x => x.SimulationResult_Sec.UpTo30Minute)
+                                            .ToArray();
+
+        long[] sequentialOver45Minutes = simulationResults
+                                            .Select(x => x.SimulationResult_Sec.Over45Minute)
+                                            .ToArray();
+
+        double sequentialCountMedian = CalcularMedian(sequentialCounts);
+        double sequentialTotalSecMedian = CalcularMedian(sequentialTotalSecs);
+        double sequentialMinimumMedian = CalcularMedian(sequentialMinimumSecs);
+        double sequentialMaximumMedian = CalcularMedian(sequentialMaximumSecs);
+        double sequentialUpTo30Median = CalcularMedian(sequentialUpTo30Minutes);
+        double sequentialOver45Median = CalcularMedian(sequentialOver45Minutes);
 
         double medianSequential = CalcularMedian(sequentialTimes);
         double medianParallel = CalcularMedian(parallelTimes);
@@ -89,7 +153,7 @@ public class Program
         double efficiency = (speedUp / processors) * 100;
 
 
-        
+
         Console.WriteLine($"Cantidad de simulaciones: {totalSimulation}");
         Console.WriteLine($"Cantidad de mediciones: {totalMediciones}");
         Console.WriteLine($"Procesadores: {processors}");
@@ -104,31 +168,48 @@ public class Program
             Console.WriteLine(
                 $"Medición {i + 1}: {(simulationResults[i].Coinciden ? "Correcta" : "Incorrecta")}");
         }
+
+        Console.WriteLine(" Mediana de los resultr paralleslos ");
+
+        Console.WriteLine($"Tiempo total: {parallelTotalSecMedian:N2} s");
+        Console.WriteLine($"Minimo: {parallelMinimumMedian:N2} s");
+        Console.WriteLine($"Maximo: {parallelMaximumMedian:N2} s");
+        Console.WriteLine($"Hasta 30 minutos: {parallelUpTo30Median:N0}");
+        Console.WriteLine($"Mas de 45 minutos: {parallelOver45Median:N0}");
+
+        Console.WriteLine("\n Mediana de los resultr secuenciales ");
+
+        Console.WriteLine($"Tiempo total: {sequentialTotalSecMedian:N2} s");
+        Console.WriteLine($"Mnimo: {sequentialMinimumMedian:N2} s");
+        Console.WriteLine($"Maximo: {sequentialMaximumMedian:N2} s");
+        Console.WriteLine($"Hasta 30 minutos: {sequentialUpTo30Median:N0}");
+        Console.WriteLine($"Mas de 45 minutos: {sequentialOver45Median:N0}");
     }
 
 
-
-    static double CalcularMedian(double[] values)
+    static double CalcularMedian<T>(T[] values) where T : INumber<T>
     {
-        Array.Sort(values);
 
-        int midle = values.Length / 2;
+        T[] sorted = values.Order().ToArray();
 
-        if (values.Length % 2 == 0)
+        int middle = sorted.Length / 2;
+
+        if (sorted.Length % 2 == 0)
         {
-            return (values[midle - 1] + values[midle]) / 2.0;
+            return double.CreateChecked(
+                sorted[middle - 1] + sorted[middle]
+            ) / 2.0;
         }
 
-        return values[midle];
+        return double.CreateChecked(sorted[middle]);
     }
 
-
-    public static bool ValidateResult( SimulationResult simulationResult1, SimulationResult simulationResult2)
+    public static bool ValidateResult(SimulationResult simulationResult1, SimulationResult simulationResult2)
     {
         bool isValido = simulationResult1.Count == simulationResult2.Count && simulationResult1.TotalSec == simulationResult2.TotalSec &&
             simulationResult1.MinimumSec == simulationResult2.MinimumSec && simulationResult1.MaximumSecs == simulationResult2.MaximumSecs &&
             simulationResult1.UpTo30Minute == simulationResult2.UpTo30Minute && simulationResult1.Over45Minute == simulationResult2.Over45Minute;
-        
+
         return isValido;
     }
     public static void DisplayResult(SimulationResult result)
@@ -158,7 +239,7 @@ public class Program
         object _locker = new object();
 
 
-        Parallel.For<SimulationResult>(0, scenarios.Length, new ParallelOptions() { MaxDegreeOfParallelism = processors},
+        Parallel.For<SimulationResult>(0, scenarios.Length, new ParallelOptions() { MaxDegreeOfParallelism = processors },
             () => new SimulationResult(),
             (i, state, sm) =>
             {
